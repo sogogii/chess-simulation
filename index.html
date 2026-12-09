@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chess</title>
+<meta name="claude:search" content="A two-player chess board for playing a full game of standard chess on one screen. Players take turns moving pieces by clicking or dragging, with legal-move hints, check and checkmate detection, castling, en passant, promotion, draw rules, undo, a move list and PGN copy. Styled as a walnut and maple tournament board beside a scoresheet.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Symbols+2&family=Sora:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a quiet club room in the evening; everything serves the board
+   IDEA: a walnut tournament board on a table, with a scoresheet beside it
+   PICTURE: the board itself, large, with ivory and ebony pieces
+   COLOUR and TYPE: espresso or linen ground, maple and walnut squares, brass accent; Sora throughout
+   LAYOUT: board left at near full height, scoresheet right; stacked under 900px */
+:root{color-scheme:light dark;
+  --bg:light-dark(#ebe4d8,#15100d);--panel:light-dark(#f8f4ed,#211913);--ink:light-dark(#1d1510,#efe5d6);
+  --mute:light-dark(#6d5f52,#a8988a);--line:light-dark(#d8ccbb,#3a2d23);--brass:#c9952f;--brass-ink:light-dark(#8a5f12,#e2b456);
+  --lt:#ead2a8;--dk:#a7714a;--frame:#3b2416;--danger:#c2402a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Sora,system-ui,sans-serif;overflow-x:clip}
+.app{max-width:1240px;margin:0 auto;padding:clamp(16px,3vw,32px) max(3vw,12px) 40px}
+.top{display:flex;align-items:baseline;gap:16px;flex-wrap:wrap;margin-bottom:14px}
+h1{font-size:32px;line-height:1.05;margin:0;letter-spacing:-.01em}
+.sub{margin:0;color:var(--mute);font-size:14px}
+.table{display:grid;grid-template-columns:auto minmax(280px,340px);gap:clamp(16px,2.5vw,32px);align-items:start;justify-content:center}
+.side-col{display:flex;flex-direction:column;gap:8px;width:clamp(300px,calc(100svh - 190px),calc(100vw - 440px))}
+.player{display:flex;align-items:center;gap:10px;min-height:34px;padding:0 4px;font-size:14px}
+.player .dot{width:14px;height:14px;border-radius:50%;border:2px solid var(--mute);flex:none}
+.player[data-c=w] .dot{background:#fbf4e6}.player[data-c=b] .dot{background:#1c130e}
+.player.on .dot{box-shadow:0 0 0 3px var(--brass)}
+.player .name{font-weight:600}
+.player .caps{font-family:'Noto Sans Symbols 2',serif;font-size:20px;line-height:1;color:var(--mute);letter-spacing:-.12em;overflow:hidden;white-space:nowrap}
+.player .adv{color:var(--mute);font-size:13px;margin-left:2px}
+.player .clockish{margin-left:auto;font-size:13px;color:var(--brass-ink);font-weight:600}
+.boardbox{position:relative;padding:clamp(6px,1.2vw,12px);background:var(--frame);border-radius:6px;
+  box-shadow:0 1px 0 #6b4a33 inset,0 18px 40px -18px rgba(0,0,0,.6),0 2px 6px rgba(0,0,0,.25)}
+.board{display:grid;grid-template-columns:repeat(var(--w),1fr);grid-template-rows:repeat(var(--h),1fr);aspect-ratio:var(--w)/var(--h);container-type:inline-size;
+  touch-action:none;user-select:none;-webkit-user-select:none;border-radius:2px;overflow:hidden}
+.sq{position:relative;display:grid;place-items:center;background:var(--lt);cursor:default}
+.sq.d{background:var(--dk)}
+.sq.blk{background:repeating-linear-gradient(45deg,#2b1a10 0 6px,#3a2417 6px 12px)}
+.sq.last::before,.sq.sel::before{content:"";position:absolute;inset:0;background:rgba(240,196,70,.42)}
+.sq.sel::before{background:rgba(240,196,70,.62)}
+.sq.chk::before{content:"";position:absolute;inset:0;background:radial-gradient(circle,rgba(230,40,20,.95) 0,rgba(210,40,20,.55) 35%,transparent 72%)}
+.sq.hint::after{content:"";position:absolute;width:30%;height:30%;border-radius:50%;background:rgba(30,16,6,.3)}
+.sq.hint.cap::after{width:100%;height:100%;background:none;border-radius:50%;box-shadow:inset 0 0 0 calc(100cqw / var(--w) * .07) rgba(30,16,6,.32)}
+.sq.hint{cursor:pointer}.sq.own{cursor:grab}
+.sq.drop::before{content:"";position:absolute;inset:0;box-shadow:inset 0 0 0 3px rgba(255,255,255,.75)}
+.co{position:absolute;font-size:calc(100cqw / var(--w) * .16);font-weight:600;line-height:1;pointer-events:none}
+.co.f{right:5%;bottom:5%}.co.r{left:5%;top:5%}
+.sq .co{color:var(--dk)}.sq.d .co{color:var(--lt)}
+.pc{position:relative;z-index:1;font-family:'Noto Sans Symbols 2',serif;font-size:calc(100cqw / var(--w) * .78);line-height:1;
+  pointer-events:none;paint-order:stroke fill;transition:transform .12s}
+.pc.w,.ghost.w{color:#fbf4e6;-webkit-text-stroke:.06em #2b1b10;filter:drop-shadow(0 .035em .03em rgba(0,0,0,.45))}
+.pc.b,.ghost.b{color:#1c130e;-webkit-text-stroke:.05em rgba(250,236,210,.6);filter:drop-shadow(0 .035em .03em rgba(0,0,0,.4))}
+.pc.lift{opacity:.25}
+.ghost{position:fixed;z-index:50;pointer-events:none;font-family:'Noto Sans Symbols 2',serif;line-height:1;paint-order:stroke fill;transform:translate(-50%,-55%) scale(1.12)}
+.overlay{position:absolute;inset:0;display:grid;place-items:center;background:rgba(15,9,5,.45);border-radius:6px;z-index:5}
+.overlay[hidden]{display:none}
+.card{background:var(--panel);color:var(--ink);border-radius:10px;padding:22px 24px;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,.45);max-width:86%}
+.card h2{margin:0 0 4px;font-size:28px;line-height:1.1}
+.card p{margin:0 0 16px;color:var(--mute)}
+.promo{display:flex;gap:8px;justify-content:center}
+.promo button{width:64px;height:64px;font-size:44px;padding:0;font-family:'Noto Sans Symbols 2',serif;line-height:1;paint-order:stroke fill}
+.sheet{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px;display:flex;flex-direction:column;gap:14px;position:sticky;top:16px}
+.status{font-size:20px;font-weight:700;line-height:1.2}
+.status small{display:block;font-size:13px;font-weight:400;color:var(--mute);margin-top:4px}
+.status.check{color:var(--danger)}
+.moves{list-style:none;margin:0;padding:0;max-height:min(42vh,380px);overflow-y:auto;border-top:1px solid var(--line);border-bottom:1px solid var(--line);font-size:15px;counter-reset:none}
+.moves li{display:grid;grid-template-columns:3em 1fr 1fr;padding:3px 6px}
+.moves li:nth-child(odd){background:light-dark(#f0e9dd,#271e17)}
+.moves .n{color:var(--mute)}.moves .cur{color:var(--brass-ink);font-weight:700}
+.moves .empty{display:block;color:var(--mute);padding:14px 6px;font-size:14px;background:none}
+.ctl{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+button{font:600 14px/1 Sora,system-ui,sans-serif;min-height:44px;padding:0 12px;border-radius:8px;border:1px solid var(--line);
+  background:light-dark(#fffdf9,#2c221b);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--brass)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--brass);outline-offset:2px}
+button:disabled{opacity:.45;cursor:default}
+button.primary{background:var(--brass);border-color:var(--brass);color:#1b1209}
+button.warn{border-color:var(--danger);color:var(--danger)}
+.toggle{display:flex;gap:10px;align-items:center;font-size:14px;color:var(--mute);cursor:pointer;min-height:32px}
+.toggle input{width:18px;height:18px;accent-color:var(--brass)}
+.note{font-size:13px;color:var(--mute);margin:0}
+@media(max-width:900px){.table{grid-template-columns:minmax(0,1fr)}.side-col{width:min(100%,560px);margin:0 auto}.sheet{position:static;width:min(100%,560px);margin:0 auto}}
+@media(prefers-reduced-motion:reduce){.pc{transition:none}}
+</style>
+</head>
+<body>
+<main class="app">
+  <header class="top">
+    <h1>Chess</h1>
+    <p class="sub">Two players, one screen. Click or drag a piece to move it.</p>
+  </header>
+  <section class="table">
+    <div class="side-col">
+      <div class="player" id="pTop"></div>
+      <div class="boardbox">
+        <div class="board" id="board" role="grid" aria-label="Chess board"></div>
+        <div class="overlay" id="promo" hidden><div class="card"><h2>Promote to</h2><p>Choose the new piece.</p><div class="promo" id="promoBtns"></div></div></div>
+        <div class="overlay" id="over" hidden><div class="card"><h2 id="overTitle"></h2><p id="overText"></p>
+          <div class="ctl"><button class="primary" id="overNew">New game</button><button id="overClose">Review board</button></div></div></div>
+      </div>
+      <div class="player" id="pBot"></div>
+    </div>
+    <aside class="sheet">
+      <div class="status" id="status" aria-live="polite"></div>
+      <ol class="moves" id="moves"></ol>
+      <div class="ctl">
+        <button id="undo">Undo move</button>
+        <button id="flip">Flip board</button>
+        <button id="draw">Agree draw</button>
+        <button id="resign" class="warn">Resign</button>
+        <button id="copy">Copy PGN</button>
+        <button id="newgame" class="primary">New game</button>
+      </div>
+      <label class="toggle"><input type="checkbox" id="autoflip"> Turn the board to face whoever moves</label>
+      <p class="note">Standard rules: castling, en passant, promotion, checkmate, stalemate, and draws by repetition, the fifty-move rule and insufficient material.</p>
+    </aside>
+  </section>
+</main>
+<script src="variants.js"></script>
+<script src="engine.js"></script>
+<script>
+{
+const E = window.ChessEngine, V = E.compileVariant(window.ChessVariants.STANDARD);
+const $ = id => document.getElementById(id);
+const boardEl = $('board');
+const NAME = { w: 'White', b: 'Black' };
+const KEY = 'chess.phase1.v1';
+let game = new E.Game(V), flipped = false, autoflip = false, sel = null, drag = null, pendingPromo = null, overClosed = false;
+const armed = {};
+
+boardEl.style.setProperty('--w', V.width);
+boardEl.style.setProperty('--h', V.height);
+
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify({ moves: game.moves.map(m => m.uci), ended: game.ended, flipped, autoflip })); } catch (e) {}
+}
+function load() {
+  try {
+    const d = JSON.parse(localStorage.getItem(KEY) || 'null');
+    if (!d) return;
+    for (const u of d.moves || []) if (!game.playUci(u)) break;
+    if (d.ended && !game.status.over) { game.ended = d.ended; game._refresh(); overClosed = true; }
+    flipped = !!d.flipped; autoflip = !!d.autoflip;
+  } catch (e) {}
+}
+
+const glyph = p => V.pieces[p.t].glyph + '︎';
+const targets = from => game.legal.filter(m => m.from === from);
+
+function render() {
+  const s = game.state, w = s.w, h = s.h, last = game.moves[game.moves.length - 1];
+  const tg = sel != null ? targets(sel) : [];
+  const chk = game.status.check ? E.royals(s, s.turn) : [];
+  let html = '';
+  for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) {
+    const y = flipped ? r : h - 1 - r, x = flipped ? w - 1 - c : c, i = y * w + x, p = s.board[i];
+    const t = tg.find(m => m.to === i);
+    const cls = ['sq', (x + y) % 2 === 0 ? 'd' : '', s.blocked[i] ? 'blk' : '',
+      last && (last.from === i || last.to === i) ? 'last' : '', sel === i ? 'sel' : '', chk.includes(i) ? 'chk' : '',
+      t ? 'hint' : '', t && t.capture ? 'cap' : '', p && p.c === s.turn && !game.status.over ? 'own' : ''].filter(Boolean).join(' ');
+    let inner = p ? `<span class="pc ${p.c}">${glyph(p)}</span>` : '';
+    if (r === h - 1) inner += `<span class="co f">${E.FILES[x]}</span>`;
+    if (c === 0) inner += `<span class="co r">${y + 1}</span>`;
+    const label = E.sqName(s, i) + (p ? ' ' + NAME[p.c] + ' ' + V.pieces[p.t].name.toLowerCase() : '');
+    html += `<div class="${cls}" data-i="${i}" role="gridcell" aria-label="${label}">${inner}</div>`;
+  }
+  boardEl.innerHTML = html;
+  renderSide();
+}
+
+function material(c) {
+  return game.state.board.reduce((a, p) => a + (p && p.c === c ? V.pieces[p.t].value : 0), 0);
+}
+function playerHTML(c) {
+  const caps = game.moves.filter(m => m.color === c && m.capture).map(m => m.capture)
+    .sort((a, b) => V.pieces[b].value - V.pieces[a].value).map(t => V.pieces[t].glyph + '︎').join('');
+  const diff = material(c) - material(E.opp(c));
+  const on = !game.status.over && game.state.turn === c;
+  return { on, html: `<span class="dot"></span><span class="name">${NAME[c]}</span><span class="caps">${caps}</span>${diff > 0 ? `<span class="adv">+${diff}</span>` : ''}${on ? '<span class="clockish">To move</span>' : ''}` };
+}
+function renderSide() {
+  const st = game.status, s = game.state;
+  for (const [el, c] of [[$('pTop'), flipped ? 'w' : 'b'], [$('pBot'), flipped ? 'b' : 'w']]) {
+    const p = playerHTML(c); el.dataset.c = c; el.classList.toggle('on', p.on); el.innerHTML = p.html;
+  }
+  const status = $('status');
+  status.className = 'status' + (st.check && !st.over ? ' check' : '');
+  status.innerHTML = st.over ? `${resultTitle(st)}<small>${resultText(st)}</small>`
+    : `${NAME[s.turn]} to move${st.check ? '<small>Check. The king must get out of check.</small>' : `<small>Move ${s.full}</small>`}`;
+
+  const ms = game.moves, rows = [];
+  const startBlack = game.states[0].turn === 'b';
+  let n = game.states[0].full, row = null;
+  ms.forEach((m, i) => {
+    const white = (i % 2 === 0) !== startBlack;
+    if (white || !row) { row = { n, w: white ? i : -1, b: -1 }; rows.push(row); }
+    if (!white) { row.b = i; n++; row = null; }
+  });
+  const cell = i => i < 0 ? '<span></span>' : `<span class="${i === ms.length - 1 ? 'cur' : ''}">${ms[i].san}</span>`;
+  $('moves').innerHTML = rows.length ? rows.map(r => `<li><span class="n">${r.n}.</span>${r.w < 0 ? '<span>…</span>' : cell(r.w)}${cell(r.b)}</li>`).join('')
+    : '<li class="empty">No moves yet. White starts.</li>';
+  $('moves').scrollTop = 1e6;
+
+  $('undo').disabled = !ms.length && !game.ended;
+  $('resign').disabled = $('draw').disabled = st.over;
+  $('resign').textContent = armed.resign ? `Confirm: ${NAME[s.turn]} resigns` : 'Resign';
+  $('draw').textContent = armed.draw ? 'Confirm draw' : 'Agree draw';
+  $('newgame').textContent = armed.newgame ? 'Confirm new game' : 'New game';
+  $('autoflip').checked = autoflip;
+
+  $('over').hidden = !st.over || overClosed;
+  if (st.over) { $('overTitle').textContent = resultTitle(st); $('overText').textContent = resultText(st); }
+}
+function resultTitle(st) {
+  return { checkmate: 'Checkmate', stalemate: 'Stalemate', resignation: 'Resigned' }[st.reason] || 'Draw';
+}
+function resultText(st) {
+  if (st.winner) return `${NAME[st.winner]} wins${st.reason === 'resignation' ? ` (${NAME[E.opp(st.winner)]} resigned)` : ''}. ${game.result()}`;
+  return `Drawn by ${st.reason}. ½–½`;
+}
+
+function commit(mv) {
+  game.play(mv);
+  sel = null; overClosed = false;
+  Object.keys(armed).forEach(k => delete armed[k]);
+  if (autoflip) flipped = game.state.turn === 'b';
+  save(); render();
+}
+function tryMove(from, to) {
+  const c = targets(from).filter(m => m.to === to);
+  if (!c.length) return false;
+  if (c.length > 1 && c.every(m => m.promo)) {
+    pendingPromo = c;
+    $('promoBtns').innerHTML = c.map((m, k) => `<button data-k="${k}" class="${m.color}" style="color:${m.color === 'w' ? '#fbf4e6' : '#1c130e'};-webkit-text-stroke:${m.color === 'w' ? '.05em #2b1b10' : '.04em rgba(250,236,210,.6)'}" aria-label="${V.pieces[m.promo].name}">${V.pieces[m.promo].glyph}︎</button>`).join('');
+    $('promo').hidden = false;
+    $('promoBtns').querySelector('button').focus();
+    return true;
+  }
+  commit(c[0]);
+  return true;
+}
+$('promoBtns').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || !pendingPromo) return;
+  const mv = pendingPromo[+b.dataset.k]; pendingPromo = null; $('promo').hidden = true; commit(mv);
+});
+$('promo').addEventListener('click', e => { if (e.target.id === 'promo') { pendingPromo = null; $('promo').hidden = true; sel = null; render(); } });
+
+/* pointer input: click-click or drag */
+const sqAt = (x, y) => { const el = document.elementFromPoint(x, y); return el && el.closest('#board .sq') ? +el.closest('.sq').dataset.i : null; };
+boardEl.addEventListener('pointerdown', e => {
+  if (game.status.over || pendingPromo || e.button > 0) return;
+  const el = e.target.closest('.sq'); if (!el) return;
+  const i = +el.dataset.i, p = game.state.board[i];
+  if (sel != null && targets(sel).some(m => m.to === i) && !(p && p.c === game.state.turn)) { tryMove(sel, i); return; }
+  if (p && p.c === game.state.turn) {
+    const wasSel = sel === i;
+    sel = i; render();
+    drag = { i, x: e.clientX, y: e.clientY, started: false, wasSel, over: null };
+    boardEl.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  } else if (sel != null) { sel = null; render(); }
+});
+boardEl.addEventListener('pointermove', e => {
+  if (!drag) return;
+  if (!drag.started) {
+    if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6) return;
+    drag.started = true;
+    const pc = boardEl.querySelector(`.sq[data-i="${drag.i}"] .pc`);
+    const g = document.createElement('div');
+    const p = game.state.board[drag.i];
+    g.className = 'ghost ' + p.c; g.textContent = glyph(p);
+    g.style.fontSize = getComputedStyle(pc).fontSize;
+    document.body.appendChild(g); drag.ghost = g; pc.classList.add('lift');
+  }
+  drag.ghost.style.left = e.clientX + 'px'; drag.ghost.style.top = e.clientY + 'px';
+  const over = sqAt(e.clientX, e.clientY);
+  if (over !== drag.over) {
+    boardEl.querySelector('.drop')?.classList.remove('drop');
+    if (over != null && targets(drag.i).some(m => m.to === over)) boardEl.querySelector(`.sq[data-i="${over}"]`).classList.add('drop');
+    drag.over = over;
+  }
+});
+function endDrag(e, cancel) {
+  if (!drag) return;
+  const d = drag; drag = null;
+  if (d.ghost) d.ghost.remove();
+  if (d.started) {
+    const to = cancel ? null : sqAt(e.clientX, e.clientY);
+    if (to == null || !tryMove(d.i, to)) render();
+  } else if (d.wasSel) { sel = null; render(); }
+}
+boardEl.addEventListener('pointerup', e => endDrag(e, false));
+boardEl.addEventListener('pointercancel', e => endDrag(e, true));
+
+/* buttons */
+function confirmThen(key, fn) {
+  if (armed[key]) { delete armed[key]; fn(); return; }
+  Object.keys(armed).forEach(k => delete armed[k]);
+  armed[key] = setTimeout(() => { delete armed[key]; renderSide(); }, 3500);
+  renderSide();
+}
+$('undo').addEventListener('click', () => { if (game.undo()) { sel = null; overClosed = false; if (autoflip) flipped = game.state.turn === 'b'; save(); render(); } });
+$('flip').addEventListener('click', () => { flipped = !flipped; save(); render(); });
+$('autoflip').addEventListener('change', e => { autoflip = e.target.checked; if (autoflip) flipped = game.state.turn === 'b'; save(); render(); });
+$('resign').addEventListener('click', () => confirmThen('resign', () => { game.resign(game.state.turn); overClosed = false; sel = null; save(); render(); }));
+$('draw').addEventListener('click', () => confirmThen('draw', () => { game.agreeDraw(); overClosed = false; sel = null; save(); render(); }));
+const newGame = () => { game = new E.Game(V); sel = null; overClosed = false; if (autoflip) flipped = false; save(); render(); };
+$('newgame').addEventListener('click', () => game.moves.length && !game.status.over ? confirmThen('newgame', newGame) : newGame());
+$('overNew').addEventListener('click', newGame);
+$('overClose').addEventListener('click', () => { overClosed = true; renderSide(); });
+$('copy').addEventListener('click', async () => {
+  const d = new Date(), pad = n => String(n).padStart(2, '0');
+  const txt = game.pgn(`${d.getFullYear()}.${pad(d.getMonth() + 1)}.${pad(d.getDate())}`);
+  const b = $('copy');
+  try { await navigator.clipboard.writeText(txt); b.textContent = 'Copied'; }
+  catch (e) { b.textContent = 'Copy blocked'; }
+  setTimeout(() => { b.textContent = 'Copy PGN'; }, 1800);
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { if (pendingPromo) { pendingPromo = null; $('promo').hidden = true; } sel = null; render(); }
+});
+
+load();
+render();
+}
+</script>
+</body>
+</html>
